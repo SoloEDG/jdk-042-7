@@ -16,7 +16,7 @@ export function useRecorder() {
     if(controller.current)return;
     const abort=new AbortController(); controller.current=abort; setRecording(true);setProgress(0);setMessage('正在按真实演出时长录制，请保持此页面可见。');
     try {
-      const blob=await recordPerformance(plan,structuredClone(document.sound),setProgress,abort.signal);
+      const blob=await recordPerformance(plan,structuredClone(document.sound),setProgress,abort.signal,structuredClone(document.structural));
       downloadBlob(blob,`${safeName(document.title)}.webm`); setMessage('演出视频已下载。');
     } catch(error) {
       setMessage(error instanceof DOMException && error.name==='AbortError' ? '录制已取消。' : error instanceof Error ? error.message : '录制失败。');

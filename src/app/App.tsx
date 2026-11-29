@@ -3,6 +3,7 @@ import { Board, PatternPanel, createScene, paintCell } from '../features/pattern
 import { RulesPanel } from '../features/rules';
 import { Timeline, compileShow, formatTime, samplePlan, useTransport } from '../features/choreography';
 import { MechanicalAudio, SoundPanel } from '../features/sound';
+import { StructuralPanel, usePlateModel } from '../features/structural';
 import { RecordingPanel, downloadBlob, safeName, useRecorder } from '../features/recording';
 import { validateDocument } from '../shared/validate';
 import type { Scene } from '../shared/types';
@@ -14,6 +15,7 @@ export function App() {
   const scene=show.scenes.find(item=>item.id===selected)??show.scenes[0];
   const plan=useMemo(()=>compileShow(show),[show]);
   const transport=useTransport(plan.duration), recorder=useRecorder();
+  const { model: plateModel, error: plateError }=usePlateModel(show.structural);
   const audio=useRef<MechanicalAudio|null>(null), input=useRef<HTMLInputElement>(null);
   const locked=transport.playing||recorder.recording;
   const previewing=transport.playing||transport.time>0;
@@ -25,7 +27,7 @@ export function App() {
   }
   async function play() {
     try {
-      const ready=await audio.current?.play(plan,show.sound,transport.time>=plan.duration?0:transport.time);
+      const ready=await audio.current?.play(plan,show.sound,transport.time>=plan.duration?0:transport.time,show.structural);
       if(ready)transport.play();
     } catch { setNotice('浏览器未能开启声音。请再次点击播放。'); }
   }
@@ -52,6 +54,7 @@ export function App() {
       <div className="bottom-main"><Timeline scenes={show.scenes} selected={scene.id} plan={plan} time={transport.time} disabled={locked} onSelect={id=>{transport.stop();setSelected(id);}} onSeek={time=>{if(!recorder.recording)transport.seek(time);}} onHold={(id,value)=>changeScenes(show.scenes.map(s=>s.id===id?{...s,hold:value}:s))} onAdd={()=>{const next=createScene();changeScenes([...show.scenes,next]);setSelected(next.id);}} onRemove={id=>{const next=show.scenes.filter(s=>s.id!==id);changeScenes(next);if(id===scene.id)setSelected(next[0].id);}} onMove={(id,delta)=>{const next=[...show.scenes],i=next.findIndex(s=>s.id===id);[next[i],next[i+delta]]=[next[i+delta],next[i]];changeScenes(next);}}/>
       <RecordingPanel duration={plan.duration} events={plan.events.length} recording={recorder.recording} progress={recorder.progress} message={recorder.message} onCancel={recorder.cancel} onRecord={()=>{transport.stop();void recorder.start(structuredClone(show),plan);}}/></div>
       <SoundPanel settings={show.sound} disabled={locked} onChange={sound=>{transport.stop();setShow({...show,sound});}} onTest={play}/>
+      <StructuralPanel config={show.structural} model={plateModel} modelError={plateError} disabled={locked} onChange={structural=>{transport.stop();setShow({...show,structural});}}/>
     </div>
   </main><footer className="app-footer"><span>FOLD · 把每一次翻转编进节奏</span><span className="mono">LOCAL WORKSPACE / xh-001</span></footer></div>;
 }

@@ -1,9 +1,9 @@
-import type { PerformancePlan, SoundSettings } from '../../../shared/types';
+import type { PerformancePlan, SoundSettings, StructuralConfig } from '../../../shared/types';
 import { drawBoard, BOARD_HEIGHT, BOARD_WIDTH } from '../../patterns';
 import { samplePlan } from '../../choreography';
 import { scheduleSound } from '../../sound';
 
-export async function recordPerformance(plan:PerformancePlan,sound:SoundSettings,onProgress:(value:number)=>void,signal:AbortSignal):Promise<Blob> {
+export async function recordPerformance(plan:PerformancePlan,sound:SoundSettings,onProgress:(value:number)=>void,signal:AbortSignal,structural?:StructuralConfig):Promise<Blob> {
   if (typeof MediaRecorder==='undefined' || !HTMLCanvasElement.prototype.captureStream) throw new Error('此浏览器暂不支持演出录制，请使用新版 Chrome。');
   const mimeType = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type=>MediaRecorder.isTypeSupported(type));
   if (!mimeType) throw new Error('此浏览器没有可用的 WebM 编码器。');
@@ -28,12 +28,16 @@ export async function recordPerformance(plan:PerformancePlan,sound:SoundSettings
       signal.addEventListener('abort',abort,{once:true});
       encoder.addEventListener('stop',()=>signal.removeEventListener('abort',abort),{once:true});
       encoder.start(100); const audioStart=audio.currentTime;
-      cleanup.stopSound=scheduleSound(audio,destination,plan,sound,0,audioStart);
+      cleanup.stopSound=scheduleSound(audio,destination,plan,sound,0,audioStart,structural);
+      // 结构声含尾振，导出需延长到尾振衰减结束，画面在演出结束后定格
+      const tail = structural?.enabled ? structural.tailSeconds : 0;
+      const totalDuration = plan.duration + tail;
       const tick=()=>{
-        const time=Math.min(plan.duration,audio.currentTime-audioStart);
-        drawBoard(ctx,samplePlan(plan,time),canvas.width,canvas.height); onProgress(time/plan.duration);
+        const time=Math.min(totalDuration,audio.currentTime-audioStart);
+        const visualTime=Math.min(plan.duration,time);
+        drawBoard(ctx,samplePlan(plan,visualTime),canvas.width,canvas.height); onProgress(Math.min(1,time/totalDuration));
         if(signal.aborted)return;
-        if(time>=plan.duration) { if(encoder.state!=='inactive')encoder.stop(); }
+        if(time>=totalDuration) { if(encoder.state!=='inactive')encoder.stop(); }
         else frame=requestAnimationFrame(tick);
       };
       frame=requestAnimationFrame(tick);
